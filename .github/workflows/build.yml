@@ -1,4 +1,4 @@
-name: Build YousefMenu PS4
+name: Build YousefMenu V2 diagnostic PS4
 on:
   push:
     branches: [main]
@@ -41,18 +41,21 @@ jobs:
       - name: Build PS4 plugin
         working-directory: upstream
         run: |
-          make ps4-plugin-release OO_PS4_TOOLCHAIN="$HOME/OpenOrbis/PS4Toolchain" PS4_LLVM_BINDIR=/usr/lib/llvm-20/bin
-      - name: Package experimental plugin
+          make ps4-plugin-package PS4_BOOT_POOLS_MODE=off OO_PS4_TOOLCHAIN="$HOME/OpenOrbis/PS4Toolchain" PS4_LLVM_BINDIR=/usr/lib/llvm-20/bin
+      - name: Package diagnostic plugin with validation
         run: |
           mkdir -p dist
-          plugin=$(find upstream/build/pkg/cusa00411-01.57/ps4-plugin -name gtav_menu.prx -type f -print -quit)
+          plugin=$(find upstream/build/pkg/cusa00411-01.57/ps4-plugin-probe-off -name gtav_menu.prx -type f -print -quit)
           test -n "$plugin"
-          cp "$plugin" dist/YousefMenu.prx
+          python3 -c 'import json; d=json.load(open("upstream/build/pkg/cusa00411-01.57/ps4-plugin-probe-off/validation.json")); assert d["bootPoolsMode"] == "off", d["bootPoolsMode"]'
+          cp "$plugin" dist/YousefMenu-V2-diagnostic.prx
+          cp upstream/build/pkg/cusa00411-01.57/ps4-plugin-probe-off/{validation.json,package-manifest.json} dist/
+          printf "%s\n" "Diagnostic build only. Boot-pool growth disabled at compile time. Not verified on firmware 12.52; do not install until compatibility is established." > dist/V2-DIAGNOSTIC.txt
           cp upstream/LICENSE dist/LICENSE
           cp README.md dist/README.md
-          (cd dist && sha256sum YousefMenu.prx > SHA256SUMS)
+          (cd dist && sha256sum YousefMenu-V2-diagnostic.prx > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: YousefMenu-V1-experimental
+          name: YousefMenu-V2-diagnostic
           path: dist/
           if-no-files-found: error
