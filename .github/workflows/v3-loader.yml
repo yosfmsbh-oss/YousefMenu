@@ -35,7 +35,10 @@ jobs:
           test -x "$HOME/OpenOrbis/PS4Toolchain/bin/linux/create-fself"
           echo "OO_PS4_TOOLCHAIN=$HOME/OpenOrbis/PS4Toolchain" >> "$GITHUB_ENV"
       - name: Build official GoldHEN entry-point CRT
-        run: make -C sdk crt CC=clang-18
+        run: |
+          mkdir -p sdk/build
+          clang-18 -target x86_64-pc-linux-gnu -ffreestanding -nostdlib -fno-builtin -fPIC -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include" -c sdk/crt/crtprx.c -o sdk/build/crtprx.o
+          test -s sdk/build/crtprx.o
       - name: Compile minimal diagnostic
         run: |
           mkdir -p build dist
