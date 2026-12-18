@@ -1,0 +1,86 @@
+name: YousefMenu V5 controller preview
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'v5/**'
+      - 'v4/menu.*'
+      - '.github/workflows/v5-ps4.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: GoldHEN/GoldHEN_Plugins_SDK
+          ref: bcea3c7ef01dac6d7f9f49ebf9e90fe66d86f5f7
+          path: sdk
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-18 lld-18 llvm-18 binutils make wget
+      - name: Install pinned OpenOrbis
+        run: |
+          wget -q https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz -O /tmp/oo.tar.gz
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  /tmp/oo.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/oo.tar.gz -C "$HOME"
+          test -f "$HOME/OpenOrbis/PS4Toolchain/link.x"
+          test -x "$HOME/OpenOrbis/PS4Toolchain/bin/linux/create-fself"
+          echo "OO_PS4_TOOLCHAIN=$HOME/OpenOrbis/PS4Toolchain" >> "$GITHUB_ENV"
+      - name: Build official GoldHEN entry-point CRT
+        run: |
+          mkdir -p sdk/build
+          clang-18 -target x86_64-pc-linux-gnu -ffreestanding -nostdlib -fno-builtin -fPIC -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include" -c sdk/crt/crtprx.c -o sdk/build/crtprx.o
+          test -s sdk/build/crtprx.o
+      - name: Run menu navigation tests
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -pedantic v4/menu.c v4/test_menu.c -o /tmp/yfm-test
+          /tmp/yfm-test
+          cc -std=c11 -Wall -Wextra -Werror -pedantic v4/menu.c v5/controls.c v5/test_controls.c -o /tmp/yfm-controls
+          /tmp/yfm-controls
+      - name: Compile preview and menu model
+        run: |
+          mkdir -p build dist
+          clang-18 --target=x86_64-pc-freebsd12-elf -fPIC -ffreestanding -fno-builtin -funwind-tables -O2 -Wall -Wextra -Werror -fvisibility=hidden -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include" -c v5/ps4_preview.c -o build/probe.o
+          clang-18 --target=x86_64-pc-freebsd12-elf -fPIC -ffreestanding -fno-builtin -funwind-tables -O2 -Wall -Wextra -Werror -fvisibility=hidden -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include" -c v5/controls.c -o build/controls.o
+          clang-18 --target=x86_64-pc-freebsd12-elf -fPIC -ffreestanding -fno-builtin -funwind-tables -O2 -Wall -Wextra -Werror -fvisibility=hidden -isysroot "$OO_PS4_TOOLCHAIN" -isystem "$OO_PS4_TOOLCHAIN/include" -c v4/menu.c -o build/menu.o
+          ld.lld-18 -m elf_x86_64 -pie --export-dynamic --no-rosegment --script "$OO_PS4_TOOLCHAIN/link.x" -e _init --eh-frame-hdr sdk/build/crtprx.o build/probe.o build/menu.o build/controls.o -o build/YousefMenu-V5-preview.elf -L"$OO_PS4_TOOLCHAIN/lib" -lSceLibcInternal -lkernel -lScePad -lSceUserService
+      - name: Validate ELF layout and symbols
+        run: |
+          readelf -W -l build/YousefMenu-V5-preview.elf > dist/elf-layout.txt
+          readelf -W -s build/YousefMenu-V5-preview.elf > dist/elf-symbols.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          lines = Path('dist/elf-layout.txt').read_text().splitlines()
+          loads = [line.split() for line in lines if line.lstrip().startswith('LOAD ')]
+          assert loads and min(int(row[2],16) for row in loads) == 0, 'Nonzero load base'
+          for row in loads:
+              flags = ''.join(row[6:-1])
+              assert not ('W' in flags and 'E' in flags), 'Writable executable segment'
+          syms = Path('dist/elf-symbols.txt').read_text()
+          for name in ['plugin_load','plugin_unload','g_pluginVersion','module_start','module_stop','_init']:
+              assert re.search(r'\b'+name+r'$',syms,re.M), name
+          assert not re.search(r'\bUND\s+(sceKernelMmap|sceKernelMprotect|scePadOpen|scePadClose|scePadInit|scePadSetProcessPrivilege)\b',syms), 'Unexpected runtime import'
+          print('ELF structural checks passed; no hardware validation.')
+          PY
+      - name: Package PRX
+        run: |
+          "$OO_PS4_TOOLCHAIN/bin/linux/create-fself" -in=build/YousefMenu-V5-preview.elf -out=build/YousefMenu-V5-preview.oelf --lib=dist/YousefMenu-V5-preview.prx --paid 0x3800000000000011
+          test -s dist/YousefMenu-V5-preview.prx
+          cp sdk/LICENSE dist/GoldHEN-SDK-LICENSE
+          cp v5/README.md dist/README.md
+          (cd dist && sha256sum YousefMenu-V5-preview.prx > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YousefMenu-V5-PS4-preview
+          path: dist/
+          if-no-files-found: error
