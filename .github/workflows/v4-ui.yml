@@ -1,0 +1,25 @@
+name: YousefMenu V4 menu model tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'v4/**'
+      - '.github/workflows/v4-ui.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile portable menu and test navigation
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer v4/menu.c v4/test_menu.c -o /tmp/yfm-test
+          /tmp/yfm-test
+      - name: Check UTF-8 Arabic labels
+        run: |
+          python3 -c 'from pathlib import Path; s=Path("v4/menu.c").read_text(encoding="utf-8"); assert all(x in s for x in ["السيارات","اللاعب","الطقس","الإعدادات"]); print("Arabic labels verified")'
