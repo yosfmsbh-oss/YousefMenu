@@ -1,7 +1,5 @@
 name: Build YousefMenu V2 diagnostic PS4
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
