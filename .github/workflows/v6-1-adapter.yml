@@ -1,0 +1,61 @@
+name: YousefMenu V6.1 engine adapter verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'v6_1/**'
+      - '.github/workflows/v6-1-adapter.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: RaringM/ps5-gtav-menu
+          ref: 7ed032cbe435869c7eb1050cef237bbefe9d5e50
+          path: upstream
+          persist-credentials: false
+      - name: Test portable drawing model
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -pedantic v4/menu.c v5_1/controls.c v6/overlay.c v6/test_overlay.c -o /tmp/yfm-overlay-test
+          /tmp/yfm-overlay-test
+      - name: Apply exact-source adapter
+        run: python3 v6_1/integrate.py upstream
+      - name: Install LLVM 20
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make python3 wget unzip binutils lsb-release gnupg software-properties-common
+          wget -qO /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 20
+          sudo apt-get install -y clang-20 lld-20 llvm-20
+      - name: Install pinned OpenOrbis
+        run: |
+          wget -q https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz -O /tmp/openorbis-toolchain.tar.gz
+          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  /tmp/openorbis-toolchain.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/openorbis-toolchain.tar.gz -C "$HOME"
+          test -f "$HOME/OpenOrbis/PS4Toolchain/link.x"
+          test -x "$HOME/OpenOrbis/PS4Toolchain/bin/linux/create-fself"
+      - name: Compile and inspect experimental adapter (CI only)
+        working-directory: upstream
+        run: |
+          make ps4-plugin PS4_BOOT_POOLS_MODE=off OO_PS4_TOOLCHAIN="$HOME/OpenOrbis/PS4Toolchain" PS4_LLVM_BINDIR=/usr/lib/llvm-20/bin
+      - name: Collect verification report (no installable binary)
+        run: |
+          mkdir -p dist
+          cp v6_1/README.md dist/
+          readelf -W -l upstream/build/ps4/cusa00411-01.57/plugin/gtav_menu.elf > dist/elf-layout.txt
+          sha256sum upstream/build/ps4/cusa00411-01.57/plugin/gtav_menu.prx > dist/ci-only-sha256.txt
+          git -C upstream diff --stat > dist/adapter-changes.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YousefMenu-V6.1-verification-only
+          path: dist/
+          if-no-files-found: error
