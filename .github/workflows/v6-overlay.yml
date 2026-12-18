@@ -1,0 +1,36 @@
+name: YousefMenu V6 overlay model
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'v6/**'
+      - 'v5_1/controls.*'
+      - 'v4/menu.*'
+      - '.github/workflows/v6-overlay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test overlay frame logic
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -pedantic -fsanitize=undefined v4/menu.c v5_1/controls.c v6/overlay.c v6/test_overlay.c -o /tmp/yfm-overlay-test
+          /tmp/yfm-overlay-test
+      - name: Render host SVG preview
+        run: |
+          mkdir -p dist
+          cc -std=c11 -Wall -Wextra -Werror -pedantic v4/menu.c v5_1/controls.c v6/overlay.c v6/preview.c -o /tmp/yfm-preview
+          /tmp/yfm-preview > dist/YousefMenu-V6-preview.svg
+          python3 -c 'import xml.etree.ElementTree as ET; root=ET.parse("dist/YousefMenu-V6-preview.svg").getroot(); assert any(e.text=="السيارات" for e in root.iter()); print("SVG validated")'
+          cp v6/README.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YousefMenu-V6-overlay-host-preview
+          path: dist/
+          if-no-files-found: error

@@ -1,0 +1,5 @@
+# V6 — persistent menu drawing layer
+أُضيفت طبقة رسم مستقلة تنتج أوامر رسم الخلفية والعنوان والأقسام والتحديد الحالي والنص العربي باتجاه RTL، اعتمادًا على نموذج V4 وتحكم V5.1. تنتج إطارًا فارغًا عند الإغلاق أو فشل التحقق. لا ترسل إشعارات ولا تستدعي محرك اللعبة.
+الاختبارات على Linux تتحقق من حدود الشاشة، وتغير التحديد، والأقسام والإغلاق. ينتج البناء معاينة SVG من نفس أوامر الرسم، يعرضها المتصفح بخط عربي.
+**غير مكتمل على PS4:** يحتاج الرسم الفعلي إلى واجهة تقديم إطارات موثوقة ومتحققة على GTA V CUSA00411 01.57 مع 12.52. المصادر المقارنة تعتمد ربطًا بخيط اللعبة، ولم يتم التحقق من صلاحيته على الجهاز. لا يوجد PRX جديد ولا تعديل لنسخة V5.1. نجاح رسم SVG لا يثبت دعم محرك GTA للنص العربي أو التوافق.
+References: [RaringM renderer draw-list interface](https://github.com/RaringM/ps5-gtav-menu/blob/7ed032cbe435869c7eb1050cef237bbefe9d5e50/include/gtavmenu/menu_draw_list.h), [PS4 compatibility documentation](https://github.com/RaringM/ps5-gtav-menu/blob/7ed032cbe435869c7eb1050cef237bbefe9d5e50/docs/ps4-plugin.md).
